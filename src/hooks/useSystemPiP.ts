@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { getPingTier } from '../data/mlbbServers';
 import type { PingResult, ServerNode } from '../types/ping';
+import { extractHostname, getNativeOverlayPlugin } from '../utils/nativeOverlay';
 
-export type PiPMode = 'none' | 'document' | 'video';
+export type PiPMode = 'none' | 'document' | 'video' | 'native';
 
 interface DocPiPWindow extends Window {
   document: Document;
@@ -45,7 +46,29 @@ export function useSystemPiP({
     docMinimizedRef.current = docMinimized;
   }, [docMinimized]);
 
+  useEffect(() => {
+    const nativePlugin = getNativeOverlayPlugin();
+    if (!nativePlugin) return;
+    nativePlugin
+      .getStatus()
+      .then((s) => {
+        if (s.running) setPipMode('native');
+      })
+      .catch(() => {
+        // Ignore bridge error
+      });
+  }, []);
+
   const stopPiP = useCallback(async () => {
+    const nativePlugin = getNativeOverlayPlugin();
+    if (nativePlugin) {
+      try {
+        await nativePlugin.stopOverlay();
+      } catch {
+        // Ignore native stop error
+      }
+    }
+
     try {
       if (docPipRef.current && !docPipRef.current.closed) {
         docPipRef.current.close();
@@ -317,7 +340,35 @@ export function useSystemPiP({
   const startSystemPiP = useCallback(async (): Promise<boolean> => {
     setPipError(null);
 
-    // 1. Try Document Picture-in-Picture API (best true interactive always-on-top window)
+    // 0. Native Android APK Overlay (SYSTEM_ALERT_WINDOW) — floats over Home Screen & Mobile Legends!
+    const nativePlugin = getNativeOverlayPlugin();
+    if (nativePlugin) {
+      try {
+        const res = await nativePlugin.startOverlay({
+          serverCode: pinnedServer.code,
+          serverName: pinnedServer.name,
+          serverHost: extractHostname(pinnedServer.probeUrl),
+          minimized: true,
+        });
+        if (res.needsPermission) {
+          setPipError(
+            'Aktifkan izin "Tampilkan di atas aplikasi lain" untuk MLBB SERVER PING di Pengaturan HP, lalu kembali dan tekan tombol ini lagi.'
+          );
+          return false;
+        }
+        if (res.started) {
+          setPipMode('native');
+          return true;
+        }
+      } catch {
+        setPipError(
+          'Gagal membuka overlay sistem Android. Pastikan izin "Tampilkan di atas aplikasi lain" sudah aktif.'
+        );
+        return false;
+      }
+    }
+
+    // 1. Try Document Picture-in-Picture API (best true interactive always-on-top window on desktop)
     const docPiPApi = (
       window as unknown as {
         documentPictureInPicture?: {
@@ -419,7 +470,7 @@ export function useSystemPiP({
       );
       return false;
     }
-  }, [paintCanvas, renderDocPiP]);
+  }, [paintCanvas, renderDocPiP, pinnedServer]);
 
   // Cleanup on unmount
   useEffect(() => {

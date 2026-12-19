@@ -71,6 +71,45 @@ jobs:
             npx cap add android
           fi
           npx cap sync android
+          mkdir -p android/app/src/main/java/com/mlbb/serverping
+          cp android-overlay/MainActivity.java android/app/src/main/java/com/mlbb/serverping/MainActivity.java
+          cp android-overlay/FloatingPingPlugin.java android/app/src/main/java/com/mlbb/serverping/FloatingPingPlugin.java
+          cp android-overlay/FloatingPingService.java android/app/src/main/java/com/mlbb/serverping/FloatingPingService.java
+          python3 - <<'PYEOF'
+          path = "android/app/src/main/AndroidManifest.xml"
+          with open(path, "r", encoding="utf-8") as f:
+              content = f.read()
+
+          perms = [
+              'android.permission.SYSTEM_ALERT_WINDOW',
+              'android.permission.FOREGROUND_SERVICE',
+              'android.permission.FOREGROUND_SERVICE_SPECIAL_USE',
+              'android.permission.POST_NOTIFICATIONS',
+          ]
+          perm_block = ""
+          for p in perms:
+              if p not in content:
+                  perm_block += f'    <uses-permission android:name="{p}" />\n'
+          if perm_block:
+              content = content.replace("</manifest>", perm_block + "</manifest>")
+
+          if "FloatingPingService" not in content:
+              service_block = (
+                  '        <service\n'
+                  '            android:name=".FloatingPingService"\n'
+                  '            android:exported="false"\n'
+                  '            android:foregroundServiceType="specialUse">\n'
+                  '            <property\n'
+                  '                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"\n'
+                  '                android:value="Floating network ping overlay monitor" />\n'
+                  '        </service>\n'
+              )
+              content = content.replace("</application>", service_block + "    </application>")
+
+          with open(path, "w", encoding="utf-8") as f:
+              f.write(content)
+          print("Patched AndroidManifest.xml successfully.")
+          PYEOF
           echo "sdk.dir=$ANDROID_HOME" > android/local.properties
           chmod +x android/gradlew
 
