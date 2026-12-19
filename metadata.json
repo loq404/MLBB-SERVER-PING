@@ -1,0 +1,6 @@
+{
+  "name": "MLBB SERVER PING",
+  "description": "Aplikasi gaming untuk tes ping real-time semua server Mobile Legends (MLBB) lengkap dengan mode melayang dan minimize di atas aplikasi lain.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
